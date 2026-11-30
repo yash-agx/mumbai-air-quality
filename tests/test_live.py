@@ -478,6 +478,73 @@ def test_waqi_stale_reading_is_not_served(live_mod, stations, http):
     assert "hours old" in res.error
 
 
+def _hours_ago(hours):
+    return pd.Timestamp.now(tz="Asia/Kolkata") - pd.Timedelta(hours=hours)
+
+
+@pytest.mark.parametrize("hours, ok, stale", [
+    (1, True, False), (5.9, True, False),       # live
+    (6.1, False, True), (23.9, False, True),    # last available
+    (24.1, False, False), (72, False, False),   # unavailable
+])
+def test_reading_age_decides_live_stale_or_unavailable(live_mod, stations, http,
+                                                       hours, ok, stale):
+    """With the primary blocked, as it is on Streamlit Cloud."""
+    http.handlers["data.gov.in"] = requests.exceptions.ConnectionError("blocked")
+    stamp = _hours_ago(hours)
+    waqi_http(http, [waqi_row(19.001, 72.821, uid=11)],
+              {11: waqi_feed(pm25=101, stamp=stamp.isoformat())})
+
+    res = live_mod.fetch_live(stations, key="k", token="t")
+    assert (res.ok, res.stale) == (ok, stale)
+    if ok or stale:
+        assert dict(res.readings) == {1001: pytest.approx(35.5)}
+        assert res.observed_at == stamp
+        assert res.n_reporting == 1
+        assert res.source == live_mod.SOURCE_WAQI
+        assert res.attribution == live_mod.WAQI_ATTRIBUTION
+        assert res.rolling_24h is False
+    else:
+        assert res.readings.empty
+        assert "hours old" in res.error
+
+
+@pytest.mark.parametrize("age, ok, stale", [
+    (6, True, False), (24, False, True),
+])
+def test_age_limits_are_inclusive(live_mod, stations, monkeypatch, age, ok, stale):
+    now = pd.Timestamp("2026-11-30T20:00:00Z")
+
+    class FrozenTimestamp(pd.Timestamp):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(live_mod.pd, "Timestamp", FrozenTimestamp)
+    res = live_mod._finish(pd.Series({1001: 35.5}), now - pd.Timedelta(hours=age),
+                           0, stations, live_mod.SOURCE_WAQI, "WAQI",
+                           rolling_24h=False)
+    assert (res.ok, res.stale) == (ok, stale)
+
+
+@pytest.mark.parametrize("datagov_h, waqi_h, source", [
+    (8, 12, "SOURCE_DATAGOV"), (12, 8, "SOURCE_WAQI"), (30, 8, "SOURCE_WAQI"),
+    (8, 30, "SOURCE_DATAGOV"),
+])
+def test_the_newer_stale_source_is_served(live_mod, stations, http, datagov_h,
+                                          waqi_h, source):
+    http.handlers["data.gov.in"] = datagov_payload([datagov_record(
+        19.001, 72.821, 41.0,
+        stamp=_hours_ago(datagov_h).strftime("%d-%m-%Y %H:%M:%S"))])
+    waqi_http(http, [waqi_row(19.101, 72.881, uid=22)],
+              {22: waqi_feed(pm25=101, stamp=_hours_ago(waqi_h).isoformat())})
+
+    res = live_mod.fetch_live(stations, key="k", token="t")
+    assert res.stale and not res.ok
+    assert res.source == getattr(live_mod, source)
+    assert res.rolling_24h is (source == "SOURCE_DATAGOV")
+
+
 def test_waqi_counts_unmatched_stations(live_mod, stations, http):
     http.handlers["data.gov.in"] = requests.exceptions.ConnectionError("blocked")
     waqi_http(http, [waqi_row(19.001, 72.821, uid=11),

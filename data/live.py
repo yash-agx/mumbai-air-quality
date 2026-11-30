@@ -51,6 +51,10 @@ MATCH_KM = 2.0
 # Older than this and it is not "now" any more, whatever the feed says.
 STALE_HOURS = 6
 
+# Between STALE_HOURS and this the readings are not current but still worth
+# drawing, dated, ahead of the stored history. Past this they are discarded.
+STALE_MAX_HOURS = 24
+
 # --------------------------------------------------------------------------
 # WAQI FALLBACK
 #
@@ -133,6 +137,9 @@ class LiveResult:
     # False when it is a single hour (WAQI). The app's wording turns on this,
     # so it is a field rather than something inferred from `source`.
     rolling_24h: bool = False
+    # Not current (ok=False), but within STALE_MAX_HOURS, so `readings` and
+    # `observed_at` can be shown as the last available ones.
+    stale: bool = False
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -392,7 +399,8 @@ def _finish(readings, observed, unmatched, stations, source, name,
         return LiveResult(
             ok=False, readings=readings, observed_at=observed,
             n_reporting=len(readings), n_total=len(stations), unmatched=unmatched,
-            source=source, rolling_24h=rolling_24h,
+            source=source, rolling_24h=rolling_24h, attribution=attribution,
+            stale=age_h <= STALE_MAX_HOURS,
             error=f"The {name} feed's newest reading is {age_h:.0f} hours old, "
                   f"which is not current")
 
@@ -474,7 +482,9 @@ def fetch_live(stations, key=None, token=None):
     CPCB's rolling 24-hour average, WAQI a single hour.
 
     Tries data.gov.in first and falls back to WAQI, whose values are converted
-    from US AQI. The returned LiveResult says which source answered.
+    from US AQI. The returned LiveResult says which source answered. If neither
+    is current, the newer of any results within STALE_MAX_HOURS comes back with
+    stale=True and ok=False.
 
     `key` and `token` let the caller supply the credentials: the deployed app
     reads them from Streamlit's secrets manager, where there is no .env to
@@ -488,9 +498,15 @@ def fetch_live(stations, key=None, token=None):
     if fallback.ok:
         return fallback
 
-    # Both are down. Lead with the primary failure, which is the one the app
-    # tells the reader to act on, and name the fallback's reason after it.
-    # Whatever diagnostics the fallback did collect are kept.
+    # Neither is current. The last readings beat none at all, and on Streamlit
+    # Cloud they are only ever the fallback's, because the primary is blocked.
+    stale = [r for r in (primary, fallback) if r.stale]
+    if stale:
+        return max(stale, key=lambda r: r.observed_at)
+
+    # Nothing usable from either. Lead with the primary failure, which is the
+    # one the app tells the reader to act on, and name the fallback's reason
+    # after it. Whatever diagnostics the fallback did collect are kept.
     return replace(
         primary,
         error=f"{primary.error}. The WAQI fallback also failed: {fallback.error}",

@@ -619,14 +619,17 @@ if st.session_state.get(LOCATE_FLAG):
         geo = {"state": "unavailable", "message": "no position returned"}
 
 # ---------------------------------------------------------------- source
-# Live by default. If the feed cannot be reached, drop to the newest stored
-# hour and say so rather than rendering nothing.
-snap, live_ok, fallback_reason = None, False, None
+# Live by default. If the feed's readings are hours old, draw those and date
+# them; if it has none within a day, drop to the newest stored hour and say so
+# rather than rendering nothing.
+snap, live_ok, stale, fallback_reason = None, False, False, None
 if not history:
     snap = live_snapshot()
     live_ok = snap["ok"]
     if not live_ok:
+        stale = snap["stale"]
         fallback_reason = snap["error"]
+from_feed = live_ok or stale
 
 # One station value does not mean the same thing in all three modes, and the
 # deployed app is on the one that is easiest to get wrong:
@@ -639,8 +642,9 @@ if not history:
 # data.gov.in blocks Streamlit Cloud, so the deployed app is always on WAQI and
 # must not call those readings day averages. live.py reports which it is rather
 # than the app guessing from the source string.
-rolling_24h = bool(live_ok and snap["rolling_24h"])
-period_phrase = "this 24-hour average" if rolling_24h else "this hour"
+rolling_24h = bool(from_feed and snap["rolling_24h"])
+period_phrase = ("this 24-hour average" if rolling_24h
+                 else "that hour" if stale else "this hour")
 
 # The technical panel's sentence on what the drawn numbers cover. Written per
 # source so the 24-hour description is never attached to hourly values.
@@ -648,7 +652,7 @@ if rolling_24h:
     window_note = ("These figures come from data.gov.in, which publishes that "
                    "24-hour average with the min and max across the window "
                    "alongside it, so they sit on CPCB's own window.")
-elif live_ok:
+elif from_feed:
     window_note = ("These figures come from the WAQI fallback, which stamps a "
                    "single hour per station, so they apply CPCB's breakpoints "
                    "to one hour and move around more than a daily number does.")
@@ -658,7 +662,7 @@ else:
                    "and move around more than a daily number does.")
 
 t_surface = time.perf_counter()
-if live_ok:
+if from_feed:
     ts = snap["observed_at"] or pd.Timestamp.now(tz="UTC").floor("h")
     lats, lons, values, sigma, mask, kind, meta = surface_from(
         tuple(sorted(snap["readings"].items())), resolution, ts.isoformat())
@@ -684,7 +688,7 @@ flat_m, flat_k = mask.ravel(), kind.ravel()
 # back to the group wording.
 flat_f = np.asarray(meta.get("mask_flags",
                              np.zeros(flat_v.size, dtype=np.int16))).ravel()
-readings = (snap["readings"].dropna() if live_ok
+readings = (snap["readings"].dropna() if from_feed
             else (wide.loc[ts].dropna() if ts in wide.index
                   else pd.Series(dtype=float)))
 
@@ -792,9 +796,17 @@ if live_ok:
            f"hour. " if rolling_24h else
            f"Each monitor value is a single-hour reading. ")
         + f"Source: {snap['source']}.")
-    # WAQI's terms require the attribution to appear wherever its data is shown.
-    if snap.get("attribution"):
-        st.caption(snap["attribution"])
+elif stale:
+    age_h = round((pd.Timestamp.now(tz="UTC") - ts).total_seconds() / 3600)
+    st.warning(
+        f"Showing the last available readings, from {ts.tz_convert(TZ):%H:%M} "
+        f"({age_h} hours ago). Monitors often go quiet overnight; live data "
+        f"returns when they report again. "
+        f"{snap['n_reporting']} of {snap['n_total']} monitors have a reading. "
+        + (f"Each monitor value is a rolling 24-hour average, not a single "
+           f"hour. " if rolling_24h else
+           f"Each monitor value is a single-hour reading. ")
+        + f"Source: {snap['source']}.")
 elif history:
     st.info(f"**Browsing history** - showing "
             f"{ts.tz_convert(TZ):%d %b %Y, %H:%M}. Turn off *Browse history* in "
@@ -805,10 +817,14 @@ else:
         f"recent readings we hold instead, from "
         f"{ts.tz_convert(TZ):%d %b %Y, %H:%M}."
         + (f"\n\n{snap['hint']}" if snap and snap.get("hint") else ""))
+# WAQI's terms require the attribution to appear wherever its data is shown.
+if from_feed and snap.get("attribution"):
+    st.caption(snap["attribution"])
 
 # ---------------------------------------------------------------- explainer
 _when = (f"24-hour average to {ts.tz_convert(TZ):%H:%M}" if rolling_24h
          else f"latest reading {ts.tz_convert(TZ):%H:%M}" if live_ok
+         else f"last available reading {ts.tz_convert(TZ):%H:%M}" if stale
          else f"{ts.tz_convert(TZ):%d %b %Y, %H:%M}")
 st.markdown(f"#### Air quality across Mumbai, {_when}")
 if relative:
@@ -1244,7 +1260,7 @@ with st.expander("Technical details"):
     st.markdown(f"""
 | | |
 |---|---|
-| Source | {(snap['source'] + ', live') if live_ok else ('cached history (browsing)' if history else 'cached history (live feed unavailable)')} |
+| Source | {(snap['source'] + (', live' if live_ok else ', last available readings')) if from_feed else ('cached history (browsing)' if history else 'cached history (live feed unavailable)')} |
 | Timestamp drawn | {ts.tz_convert(TZ):%Y-%m-%d %H:%M} IST ({ts:%H:%M} UTC) |
 | Monitors reporting | {meta['n_stations']} of {len(stations)} |
 | Live fetch | {"ok" if live_ok else (fallback_reason or "not attempted (browsing history)")} |
@@ -1269,7 +1285,7 @@ by itself, a reason to distrust a square.
 """)
     # Only when the fallback is what answered: the attribution field is set
     # for WAQI alone, and readers should know the readings were converted.
-    if live_ok and snap.get("attribution"):
+    if from_feed and snap.get("attribution"):
         st.markdown(f"""
 **On the live source.** data.gov.in could not be reached, so these readings
 come from {snap['source']}. WAQI publishes the US EPA AQI rather than a
