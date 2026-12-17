@@ -61,7 +61,7 @@ def station_table(shipped):
     return s
 
 
-def fetch_pm25(stations):
+def fetch_pm25(stations, start=EXT_START, end=EXT_END, skip_gone=False):
     fetch = load_module("aq_fetch", "data/fetch.py")
     key = fetch.get_key()
     frames, failed = [], []
@@ -73,9 +73,9 @@ def fetch_pm25(stations):
                 if s.get("parameter", {}).get("name") != fetch.POLLUTANT:
                     continue
                 last = fetch.parse_ts((s.get("datetimeLast") or {}).get("utc"))
-                if last is None or last < EXT_START:
+                if last is None or last < start:
                     continue
-                rows = fetch.fetch_sensor(key, s["id"], EXT_START, EXT_END)
+                rows = fetch.fetch_sensor(key, s["id"], start, end)
                 if not rows:
                     continue
                 part = pd.DataFrame(rows).drop_duplicates(subset=["timestamp"])
@@ -85,6 +85,12 @@ def fetch_pm25(stations):
                 frames.append(part)
                 n += len(part)
         except (fetch.ApiUnavailable, requests.exceptions.HTTPError) as e:
+            # A monitor OpenAQ no longer lists is simply not reporting. Any
+            # other error means readings may exist that were not received.
+            gone = getattr(getattr(e, "response", None), "status_code", None) == 404
+            if gone and skip_gone:
+                print(f"  {st.station_name}: no longer listed")
+                continue
             failed.append(f"{st.station_name}: {e}")
         print(f"  [{i:>2}/{len(stations)}] {st.station_name[:44]:<44} {n:>6} hours")
     if failed:
@@ -131,10 +137,10 @@ def parse_weather(payload):
     return out
 
 
-def fetch_weather():
+def fetch_weather(start=WEATHER_START, end=WEATHER_END, max_missing=MAX_MISSING):
     r = requests.get(WEATHER_URL, timeout=120, params={
         "latitude": LAT, "longitude": LON, "models": WEATHER_MODEL,
-        "start_date": WEATHER_START, "end_date": WEATHER_END,
+        "start_date": start, "end_date": end,
         "hourly": ",".join(v + LEAD for v in WEATHER_VARS),
         "wind_speed_unit": "ms", "timezone": "UTC"})
     if not r.ok:
@@ -142,7 +148,7 @@ def fetch_weather():
     w = parse_weather(r.json())
     missing = w[WEATHER_VARS].isna().mean()
     print((100 * missing).round(1).rename("% missing").to_string())
-    if missing.max() > MAX_MISSING:
+    if missing.max() > max_missing:
         sys.exit("Too much forecast weather is missing; nothing written.")
     return w
 

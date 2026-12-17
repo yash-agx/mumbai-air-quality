@@ -313,6 +313,10 @@ The baseline is persistence: the next day will equal the latest 24-hour mean ava
 - **Not every day could be scored.** 27 of 105 days are missing for A and 33 for B. Most of the gaps come from hours when no monitor was reporting to OpenAQ, and each one also removes the days whose inputs needed those hours.
 - **One season only.** The test covers one autumn and two weeks of December, so it does not show that the skill repeats every year. It is one number for the whole city, not a forecast for a neighbourhood.
 
+**Checks added after scoring** (exploratory, in [`reports/forecast_checks.md`](reports/forecast_checks.md)). A code review found that days without data were dropped before the 7-day blocks were drawn, so some blocks spanned more than a week. Redone on calendar days, both versions still beat persistence (A [−1.62, −0.31], B [−3.55, −0.46]). On the 63 days both versions could score, A improves by 21.5% and B by 16.5%, and B only just excludes zero [−3.33, −0.02]. Two limits remain. OpenAQ does not show when a reading first became available or was later corrected, so version B simulates the delay. The stuck-sensor screen removes a whole run once it reaches 24 hours, which would not be known while the run was starting; the model and the baseline both use the same screened data.
+
+**On the map.** Version B runs every evening (`.github/workflows/forecast.yml`) with the same frozen model, and the app shows it for the next day. When the monitor network has been silent for too long it shows no number: that would have happened on 18 of the 101 days from 6 September to 15 December 2026. Each forecast is logged on the [`forecast-data`](https://github.com/yash-agx/mumbai-air-quality/tree/forecast-data) branch with the time it was made and is not edited afterwards, so its live accuracy can be checked later.
+
 Full results are in [`reports/forecast.md`](reports/forecast.md), with every scored day in [`reports/forecast_daily.csv`](reports/forecast_daily.csv). Weather forecasts are from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
 ## Limitations
@@ -409,7 +413,10 @@ scripts/14_crop_satellite_mumbai.py  crop the IIT Delhi satellite field
 scripts/15_satellite_vs_monitors.py  satellite against monitors, 2024
 scripts/16_navimumbai_figures.py     Navi Mumbai peak-hour figures
 scripts/17_forecast.py     forecast tomorrow's citywide PM2.5
-data/fetch_forecast_inputs.py  inputs for the forecast study
+scripts/18_forecast_checks.py   robustness checks on the forecast
+scripts/19_daily_forecast.py    issue the daily forecast the app shows
+data/fetch_forecast_inputs.py   inputs for the forecast study
+data/forecast_feed.py           reads the daily forecast for the app
 model/interpolate.py       IDW / kriging / trees, spatial CV, predict_surface
 reports/preregistration_2026-11.md   what the breeze round promised to do
 reports/preregistration_2026-11b_episodes.md   and the episode round

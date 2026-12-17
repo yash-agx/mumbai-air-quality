@@ -71,6 +71,9 @@ CPCB_SOURCE = ("Health guidance quoted from the Central Pollution Control Board,
 # hourly, so a shorter window would just spend API calls on the same numbers.
 LIVE_TTL = 900
 
+# The forecast is published once a day.
+FORECAST_TTL = 1800
+
 
 def aqi_from_pm25(pm25):
     """CPCB AQI and category for a PM2.5 concentration in ug/m3.
@@ -243,6 +246,7 @@ def feather_alpha(n):
 # --------------------------------------------------------------------------
 MODEL_SOURCE = ROOT / "model" / "interpolate.py"
 LIVE_SOURCE = ROOT / "data" / "live.py"
+FORECAST_SOURCE = ROOT / "data" / "forecast_feed.py"
 PROCESSED = ROOT / "data" / "processed"
 
 # What a surface, a panel or a model card is computed from. The baked masks are
@@ -279,6 +283,7 @@ def fingerprint(*paths):
 # bottom each time. Seven stat() calls.
 VERSION = fingerprint(*MODEL_INPUTS)
 LIVE_VERSION = f"{VERSION}|{fingerprint(LIVE_SOURCE)}"
+FORECAST_VERSION = fingerprint(FORECAST_SOURCE)
 
 
 @st.cache_resource(show_spinner="Loading map data...")
@@ -365,6 +370,24 @@ def live_snapshot():
     # Keyed on data/live.py as well: the TTL would clear a stale reading
     # eventually, but not a reading fetched by superseded code.
     return _live_snapshot(LIVE_VERSION)
+
+
+def forecast_feed():
+    spec = importlib.util.spec_from_file_location("forecast_feed", FORECAST_SOURCE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@st.cache_data(ttl=FORECAST_TTL, show_spinner=False)
+def _forecast(version):
+    return forecast_feed().fetch()
+
+
+def forecast():
+    # Cached as published; whether it is still current depends on the clock.
+    return forecast_feed().current(_forecast(FORECAST_VERSION),
+                                   pd.Timestamp.now(tz="UTC"))
 
 
 def _unpack(s):
@@ -820,6 +843,31 @@ else:
 # WAQI's terms require the attribution to appear wherever its data is shown.
 if from_feed and snap.get("attribution"):
     st.caption(snap["attribution"])
+
+# ---------------------------------------------------------------- forecast
+# Version B of scripts/17_forecast.py, issued daily by scripts/19. A citywide
+# daily mean, which is the window CPCB's AQI is defined on.
+outlook = None if history else forecast()
+if outlook and outlook["ok"]:
+    # From the rounded number, so the category always matches what is printed.
+    o_aqi, o_cat = aqi_from_pm25(round(outlook["value"]))
+    with st.container(border=True):
+        st.markdown(
+            f"**{outlook['label']}, {outlook['day']:%a %d %b}: around "
+            f"{outlook['value']:.0f} ug/m3 PM2.5 on average across the city** "
+            f"(AQI {o_aqi}, {o_cat}). Likely between {outlook['low']:.0f} and "
+            f"{outlook['high']:.0f}.")
+        st.caption(
+            f"One number for the whole city, not for your area. Made from "
+            f"monitor readings up to {outlook['readings_to']:%d %b} and the "
+            f"weather forecast. In a test on 72 days it was off by 7.5 ug/m3 on "
+            f"average, 20% better than assuming nothing changes. Weather data "
+            f"by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0). "
+            f"[How it was tested](https://github.com/yash-agx/mumbai-air-quality"
+            f"/blob/main/reports/forecast.md)")
+elif outlook:
+    st.caption(f"No citywide forecast for {outlook['day']:%a %d %b}: "
+               f"{outlook['reason']}.")
 
 # ---------------------------------------------------------------- explainer
 _when = (f"24-hour average to {ts.tz_convert(TZ):%H:%M}" if rolling_24h
