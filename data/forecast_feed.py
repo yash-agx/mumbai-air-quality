@@ -1,6 +1,6 @@
 """Read the daily citywide forecast for the app.
 
-.github/workflows/forecast.yml publishes it to the forecast-data branch once a
+scripts/20_publish_forecast.py publishes it to the forecast-data branch once a
 day. Never raises: the map has to draw whether or not a forecast exists.
 """
 

@@ -2,7 +2,7 @@
 
     python scripts/19_daily_forecast.py --out some/folder
 
-Runs every evening from .github/workflows/forecast.yml. Uses the same code,
+Run every evening by scripts/20_publish_forecast.py. Uses the same code,
 delay and weather series as the scored test, so what the app shows is what was
 tested. Writes
 
