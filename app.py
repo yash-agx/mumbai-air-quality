@@ -896,6 +896,26 @@ elif outlook:
     st.caption(f"No citywide forecast for {outlook['day']:%a %d %b}: "
                f"{outlook['reason']}.")
 
+# Back-test numbers from reports/contest_backtest.md. Tomorrow's second number
+# is not shown until that model has earned it.
+CONTEST = {"No change (tomorrow = latest day)": 9.40, "First model (used above)": 7.54,
+           "Second model": 7.60, "Average of the two": 6.74}
+if not history:
+    with st.expander("Two forecast models, one city: which is better?"):
+        st.markdown(
+            "Two models were built separately. One asks how tomorrow will differ "
+            "from the latest day. The other looks for past days with similar "
+            "weather. Both were tested on the same 72 days that neither had seen.")
+        st.markdown("| Forecast | Average miss (ug/m3) |\n|---|---:|\n" + "\n".join(
+            f"| {k} | {v:.2f} |" for k, v in CONTEST.items()))
+        st.caption(
+            "Lower is better. The gaps between the bottom three are too small to "
+            "call, so the first model stays. The deciding round is live, from "
+            "20 December 2026 to 31 March 2027, and the winner takes over this "
+            "forecast. [Rules](https://github.com/yash-agx/mumbai-air-quality/blob/"
+            "main/reports/preregistration_contest.md) and [results](https://github."
+            "com/yash-agx/mumbai-air-quality/blob/main/reports/contest_backtest.md)")
+
 # ---------------------------------------------------------------- explainer
 _when = (f"24-hour average to {ts.tz_convert(TZ):%H:%M}" if rolling_24h
          else f"latest reading {ts.tz_convert(TZ):%H:%M}" if live_ok

@@ -1,5 +1,6 @@
 """The contest: equal inputs, one frozen second model, rules applied as written."""
 
+import ast
 import importlib.util
 import json
 from pathlib import Path
@@ -183,3 +184,17 @@ def test_second_model_failure_never_stops_the_first(script_module, monkeypatch, 
     monkeypatch.setattr(pub, "publish", lambda f: calls.append("publish"))
     pub.main()
     assert calls == ["19", "publish", "23_contest.py"]
+
+
+def test_app_table_matches_the_report():
+    d = pd.read_csv(ROOT / "reports" / "contest_backtest.csv", index_col="day")
+    miss = d[["persistence", "first", "second", "average"]].sub(d["actual"], axis=0)
+    tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
+    shown = next(ast.literal_eval(n.value) for n in tree.body
+                 if isinstance(n, ast.Assign)
+                 and getattr(n.targets[0], "id", "") == "CONTEST")
+    assert np.allclose(list(shown.values()), miss.abs().mean(), atol=0.006)
+
+
+def test_the_frozen_model_is_the_one_that_was_scored(contest):
+    assert contest.locked()["lead"] == "first"

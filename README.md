@@ -319,6 +319,26 @@ The baseline is persistence: the next day will equal the latest 24-hour mean ava
 
 Full results are in [`reports/forecast.md`](reports/forecast.md), with every scored day in [`reports/forecast_daily.csv`](reports/forecast_daily.csv). Weather forecasts are from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
+### 11. Does a second, separate model do better? Too close to call, so far
+
+The forecast above is one model. To test it, a second one was built separately by a different AI coding assistant, from a written brief and data that stopped before the test months. The first is a ridge regression on how the next day differs from the latest one. The second looks up past days with similar forecast weather and learns from those. Rules are fixed in [`reports/preregistration_contest.md`](reports/preregistration_contest.md).
+
+Back-test on the same 72 days, scored once:
+
+| forecast | average miss (µg/m³) | against no change |
+|---|---:|---:|
+| no change | 9.40 | |
+| first model | 7.54 | 19.8% lower |
+| second model | 7.60 | 19.2% lower |
+| average of the two | **6.74** | **28.3% lower** |
+
+- **No clear winner.** The two models differ by 0.06, with a 95% interval from -1.73 to +2.19.
+- **The average looks best but did not pass.** It beat the first model by 0.79, and the interval (-1.63 to +0.10) just includes 0. The models make fairly different mistakes (error correlation 0.62), which is why averaging can help.
+- **The second model did not pass on its own.** Its gain over no change has an interval from -4.47 to +0.94. It had the lower miss in September, November and December and was much worse in October (14.40 against 9.56), where it often forecast too high. It had also learned from fewer days, without 2024.
+- **It can forecast through outages, but not well.** On 21 more days it had a number and the first model did not, or there was no latest value. There it missed by 12.5 on average and its 80% range held on only 52% of days (exploratory).
+
+So the app keeps the first model, as the rules say. The deciding round is live: both models publish a forecast each evening for 20 December 2026 to 31 March 2027, scored once in April 2027. If the average or the second model clearly wins then, it takes over the app. Full results are in [`reports/contest_backtest.md`](reports/contest_backtest.md).
+
 ## Limitations
 
 **Not all monitors report.** At the last check the live CPCB feed carried 17 of the 39 monitors. The app states how many are reporting. When the newest reading is 6 to 24 hours old, it shows those last available readings with their time and age, and it falls back to the most recent stored hour only when the feed has no reading within 24 hours or is unreachable.
@@ -417,6 +437,10 @@ scripts/18_forecast_checks.py   robustness checks on the forecast
 scripts/19_daily_forecast.py    issue the daily forecast the app shows
 scripts/20_publish_forecast.py  publish it, scheduled by schedule_forecast.ps1
 scripts/21_score_live.py        score the live log, once, in April 2027
+scripts/22_second_model_pack.py the data the second model was built from
+scripts/23_contest.py      two forecast models on the same days
+second_model/              the second model, its brief and its notes
+data/contest_inputs.py     what the second model may see for each day
 data/fetch_forecast_inputs.py   inputs for the forecast study
 data/forecast_feed.py           reads the daily forecast for the app
 model/interpolate.py       IDW / kriging / trees, spatial CV, predict_surface
