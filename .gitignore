@@ -9,6 +9,9 @@ __pycache__/
 # Keep the small artefacts the app reads, ignore the rest.
 data/processed/*
 !data/processed/pm25_clean.parquet
+!data/processed/pm25_extension.parquet
+!data/processed/weather_forecast.parquet
+!data/processed/forecast_model.json
 !data/processed/station_features.parquet
 !data/processed/model_card.json
 !data/processed/feature_bounds.json
