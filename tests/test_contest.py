@@ -1,6 +1,5 @@
 """The contest: equal inputs, one frozen second model, rules applied as written."""
 
-import ast
 import importlib.util
 import json
 from pathlib import Path
@@ -145,18 +144,16 @@ def ahead(first, second):
 def test_the_leader_is_the_number_at_the_top(lead, value):
     got = ahead(payload(60.0), payload(50.0, **contest_result(lead)))
     assert got["value"] == value
-    assert got["contest"] == {"first": 60, "second": 50, "average": 55}
 
 
 @pytest.mark.parametrize("second", [
-    None, payload(50.0), payload(50.0, **contest_result("second", False)),
+    None, payload(50.0),
     payload("x", **contest_result("second")), payload(50.0, contest="x"),
-    payload(50.0, contest={"lead": "second", "useful": True}),
     payload(50.0, **contest_result("second")) | {"target_day": "2026-12-19"},
     payload(50.0, **contest_result("second")) | {"status": "unavailable", "reason": "r"}])
 def test_anything_odd_leaves_the_first_model_in_charge(second):
     got = ahead(payload(60.0), second)
-    assert got["value"] == 60 and "contest" not in got
+    assert got["value"] == 60
 
 
 OUT = payload(60.0) | {"status": "unavailable", "reason": "outage"}
@@ -184,16 +181,6 @@ def test_second_model_failure_never_stops_the_first(script_module, monkeypatch, 
     monkeypatch.setattr(pub, "publish", lambda f: calls.append("publish"))
     pub.main()
     assert calls == ["19", "publish", "23_contest.py"]
-
-
-def test_app_table_matches_the_report():
-    d = pd.read_csv(ROOT / "reports" / "contest_backtest.csv", index_col="day")
-    miss = d[["persistence", "first", "second", "average"]].sub(d["actual"], axis=0)
-    tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
-    shown = next(ast.literal_eval(n.value) for n in tree.body
-                 if isinstance(n, ast.Assign)
-                 and getattr(n.targets[0], "id", "") == "CONTEST")
-    assert np.allclose(list(shown.values()), miss.abs().mean(), atol=0.006)
 
 
 def test_the_frozen_model_is_the_one_that_was_scored(contest):

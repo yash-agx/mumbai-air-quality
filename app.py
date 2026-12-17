@@ -858,63 +858,26 @@ if from_feed and snap.get("attribution"):
 # ---------------------------------------------------------------- forecast
 # Version B of scripts/17_forecast.py, issued daily by scripts/19. A citywide
 # daily mean, which is the window CPCB's AQI is defined on.
-LEAD_NAMES = {"first": "first model", "second": "second model",
-              "average": "average of the two"}
+# One answer for the person using the map. How it was tested, and the contest
+# between two models, are in the README.
 outlook = None if history else forecast()
 if outlook and outlook["ok"]:
-    # The first model keeps its own published test.
-    contested = outlook.get("lead", "first") != "first"
-    o_test = outlook["test"] if contested else {"days": 72, "mae": 7.5, "gain": 0.198}
-    o_report = "contest_backtest" if contested else "forecast"
     # From the rounded number, so the category always matches what is printed.
     o_aqi, o_cat = aqi_from_pm25(round(outlook["value"]))
+    o_best, o_worst = (aqi_from_pm25(round(outlook[k]))[1] for k in ("low", "high"))
+    o_range = (f"Likely to stay {o_cat}." if o_best == o_worst
+               else f"Could be anywhere from {o_best} to {o_worst}.")
     with st.container(border=True):
-        st.markdown(
-            f"**{outlook['label']}, {outlook['day']:%a %d %b}: around "
-            f"{outlook['value']:.0f} ug/m3 PM2.5 on average across the city** "
-            f"(AQI {o_aqi}, {o_cat}). Likely between {outlook['low']:.0f} and "
-            f"{outlook['high']:.0f}.")
+        st.markdown(f"**{outlook['label']}, {outlook['day']:%a %d %b}: "
+                    f"{o_cat} air, AQI around {o_aqi}**")
         st.caption(
-            f"One number for the whole city, not for your area. Made from "
-            f"monitor readings up to {outlook['readings_to']:%d %b} and the "
-            f"weather forecast. In a test on {o_test['days']} days it was off by "
-            f"{o_test['mae']:.1f} ug/m3 on average, {100 * o_test['gain']:.0f}% "
-            f"better than assuming nothing changes. Weather data "
-            f"by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0). "
-            f"[How it was tested](https://github.com/yash-agx/mumbai-air-quality"
-            f"/blob/main/reports/{o_report}.md)")
-        if outlook.get("contest"):
-            n = outlook["contest"]
-            st.caption(
-                f"**Two-model contest.** First model {n['first']:.0f}, second model "
-                f"{n['second']:.0f}, average of the two {n['average']:.0f} ug/m3. "
-                f"The number at the top is from the {LEAD_NAMES[outlook['lead']]}. "
-                f"Real readings up to 31 March 2027 decide the final result. "
-                f"[The rules](https://github.com/yash-agx/mumbai-air-quality"
-                f"/blob/main/reports/preregistration_contest.md)")
+            f"City average, so your area may differ. {o_range} "
+            f"[How this works](https://github.com/yash-agx/mumbai-air-quality"
+            f"#10-can-tomorrows-citywide-pm25-be-forecast-yes-better-than-assuming-no-change). "
+            f"Weather data by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).")
 elif outlook:
-    st.caption(f"No citywide forecast for {outlook['day']:%a %d %b}: "
-               f"{outlook['reason']}.")
-
-# Back-test numbers from reports/contest_backtest.md. Tomorrow's second number
-# is not shown until that model has earned it.
-CONTEST = {"No change (tomorrow = latest day)": 9.40, "First model (used above)": 7.54,
-           "Second model": 7.60, "Average of the two": 6.74}
-if not history:
-    with st.expander("Two forecast models, one city: which is better?"):
-        st.markdown(
-            "Two models were built separately. One asks how tomorrow will differ "
-            "from the latest day. The other looks for past days with similar "
-            "weather. Both were tested on the same 72 days that neither had seen.")
-        st.markdown("| Forecast | Average miss (ug/m3) |\n|---|---:|\n" + "\n".join(
-            f"| {k} | {v:.2f} |" for k, v in CONTEST.items()))
-        st.caption(
-            "Lower is better. The gaps between the bottom three are too small to "
-            "call, so the first model stays. The deciding round is live, from "
-            "20 December 2026 to 31 March 2027, and the winner takes over this "
-            "forecast. [Rules](https://github.com/yash-agx/mumbai-air-quality/blob/"
-            "main/reports/preregistration_contest.md) and [results](https://github."
-            "com/yash-agx/mumbai-air-quality/blob/main/reports/contest_backtest.md)")
+    st.caption(f"No forecast for {outlook['day']:%a %d %b}: the monitors have not "
+               f"sent enough data.")
 
 # ---------------------------------------------------------------- explainer
 _when = (f"24-hour average to {ts.tz_convert(TZ):%H:%M}" if rolling_24h

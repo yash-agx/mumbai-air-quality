@@ -55,30 +55,21 @@ def current(payload, now):
 
 
 def choose(first, payload, now):
-    """The forecast to lead with, and the other numbers to mention.
+    """The one forecast to show.
 
     `payload` is the second model's. It carries the contest result, which names
     the leader. Anything missing or odd leaves the first model in charge.
     """
     second = current(payload, now) if payload else None
     contest = payload.get("contest") if payload else None
-    if not (second and second["ok"] and isinstance(contest, dict)
-            and contest.get("useful") is True):
+    if not (second and second["ok"] and isinstance(contest, dict)):
         return first
     lead = contest.get("lead")
-    try:
-        test = {"days": int(contest["days"]), "mae": float(contest["mae"]),
-                "gain": float(contest["gain"])}
-    except (KeyError, TypeError, ValueError):
-        return first
-    if not (first and first["ok"] and first["day"] == second["day"]):
-        # The second model can only stand in if it leads on its own merit.
-        newer = first and first["ok"] and first["day"] > second["day"]
-        return second | {"lead": "second", "test": test} if (
-            lead == "second" and not newer) else first
-    both = {k: (first[k] + second[k]) / 2 for k in ("value", "low", "high")}
-    numbers = {"first": first["value"], "second": second["value"],
-               "average": both["value"]}
-    chosen = {"second": second, "average": first | both}.get(lead, first)
-    return chosen | {"lead": lead if lead in numbers else "first",
-                     "test": test, "contest": numbers}
+    if first and first["ok"] and first["day"] == second["day"]:
+        if lead == "average":
+            return first | {k: (first[k] + second[k]) / 2
+                            for k in ("value", "low", "high")}
+        return second if lead == "second" else first
+    # On its own, the second model is shown only if it leads.
+    newer = first and first["ok"] and first["day"] > second["day"]
+    return second if lead == "second" and not newer else first

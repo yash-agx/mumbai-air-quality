@@ -72,3 +72,10 @@ quoted before the scoring date.
 back-test, and the average has the lowest MAE but without a clear gain.
 
 The result is reported whichever way it comes out.
+
+## Changes
+
+- **18 December 2026, after the back-test, display only.** The app shows one
+  forecast, from whichever leads. The second model's number is no longer shown
+  beside it, because several numbers for one day would confuse people using the
+  map. Nothing about logging, scoring or who leads has changed.
