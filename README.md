@@ -21,6 +21,7 @@ So most of the city has no monitor, and the places without one are not a random 
 | | source | detail |
 |---|---|---|
 | History | [OpenAQ](https://openaq.org) v3 (republishing CPCB/MPCB/IITM) | 39 stations, 376,131 hourly readings, 2025-02-27 to 2026-08-27 (545 days) |
+| Forecast study | OpenAQ, CPCB portal exports, [Open-Meteo](https://open-meteo.com) | the same stations for August to December 2026, 21 of them for 2024, and archived weather forecasts; kept apart from the history above |
 | Live | [data.gov.in](https://data.gov.in) CPCB real-time feed | rolling 24-hour average, republished each hour, matched to the same 39 stations by coordinates |
 | Live fallback | [WAQI](https://waqi.info) map/bounds, then one station feed each | the same CPCB stations as US AQI over a single hour, converted back to µg/m³, used when data.gov.in is unreachable |
 | Land use | [OpenStreetMap](https://www.openstreetmap.org) via Overpass | roads, coastline, industrial land use, building footprints |
@@ -286,6 +287,34 @@ The same expert noted that land-use regression works far better for NO2 than for
 
 **Neither pollutant shows a road signal** (pre-registered reading L3). The road model predicts each monitor's offset slightly worse than the city mean does: R²cv −0.06 for NO2 (permutation p = 0.42) and −0.10 for PM2.5 (p = 0.67). The NO2-minus-PM2.5 difference is +0.04 [−0.31, +0.38], which 35 groups cannot resolve, as stated in advance. The result holds without the four near-flat NO2 sensors, without the ten monitors with odd NO2/NOx ratios, and in the March–August window used for the PM2.5 land-use tests. NO2's differences between monitors are large and almost perfectly repeatable (split-half 0.999), so there is a stable pattern to explain, and roads at the mapped monitor positions do not explain it. A strong road effect (true R² ≳ 0.3) is unlikely; a modest one cannot be ruled out. The likely causes are siting finer than OSM resolves, imprecise monitor coordinates, or instrument offsets, and this test cannot separate them. Dropping the odd-ratio monitors did not uncover a road signal, against the pre-registered prediction.
 
+### 9. Does satellite PM2.5 agree? Yes on the citywide signal, but it is not independent proof
+
+Daily satellite-derived PM2.5 for 2024, shared by Prof. Sagnik Dey's group at IIT Delhi, was compared with 21 monitors (19 groups) over 366 days. The test was [pre-registered](docs/preregistration_satellite.md), and full results are in [`reports/satellite_vs_monitors.md`](reports/satellite_vs_monitors.md).
+
+- **Most of the variation is citywide in both.** Each day's city average explains 73% of the variance in daily values at the monitors [62%, 78%] and 95% in the satellite field [92%, 96%].
+- **The satellite follows each monitor's daily PM2.5 closely** (median r = 0.92 [0.89, 0.95]). This is consistency, not validation: the product was trained and validated on CPCB stations across India, and whether these monitors were among them is unknown.
+- **Structure between places is undecided.** Unlike the monitors, the satellite field is smooth with distance, but how well its pattern repeats from day to day (0.29 [0.22, 0.43]) neither clears nor clearly misses the bar set in advance (0.30).
+
+### 10. Can tomorrow's citywide PM2.5 be forecast? Yes, better than assuming no change
+
+If the citywide level carries most of the variation, it is the thing worth forecasting. A ridge regression predicts the next day's citywide mean from recent PM2.5, the time of year and the weather forecast. It uses weather as it was forecast 48 hours ahead, never the weather that was later observed. The test was [pre-registered](reports/preregistration_forecast.md), and the model was trained on data up to 26 August 2026, committed, and then scored once on 1 September to 14 December 2026, months this project had not used before.
+
+The baseline is persistence: the next day will equal the latest 24-hour mean available. Version A uses readings up to the evening before. Version B uses readings that stop 72 hours earlier, because OpenAQ was measured at about 63 hours behind.
+
+| version | days scored | persistence MAE (µg/m³) | model MAE (µg/m³) | improvement | difference, 95% interval |
+|---|---:|---:|---:|---:|---|
+| A, fresh readings | 78 | 6.22 | 5.27 | 15.2% | −0.94 [−1.64, −0.32] |
+| B, delayed readings | 72 | 9.40 | 7.54 | 19.8% | −1.86 [−3.46, −0.67] |
+
+**Both versions pass the rule set in advance**: at least 5% better, with an interval that excludes zero. The prediction was partly wrong. It expected B to improve by a smaller percentage than A and possibly fail.
+
+- **Weather helps with fresh readings** (9.3% lower MAE than the same model without it, interval excludes zero). With delayed readings its effect is unresolved (5.4%, interval includes zero).
+- **The gain is uneven** (exploratory). The model was closer than persistence on 62% of days for A and 64% for B. Leaving out the five days that favoured it most removes nearly all of A's advantage (−0.94 to −0.05 µg/m³) and about half of B's (−1.86 to −0.94), so B is the sturdier result.
+- **Not every day could be scored.** 27 of 105 days are missing for A and 33 for B. Most of the gaps come from hours when no monitor was reporting to OpenAQ, and each one also removes the days whose inputs needed those hours.
+- **One season only.** The test covers one autumn and two weeks of December, so it does not show that the skill repeats every year. It is one number for the whole city, not a forecast for a neighbourhood.
+
+Full results are in [`reports/forecast.md`](reports/forecast.md), with every scored day in [`reports/forecast_daily.csv`](reports/forecast_daily.csv). Weather forecasts are from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
 ## Limitations
 
 **Not all monitors report.** At the last check the live CPCB feed carried 17 of the 39 monitors. The app states how many are reporting. When the newest reading is 6 to 24 hours old, it shows those last available readings with their time and age, and it falls back to the most recent stored hour only when the feed has no reading within 24 hours or is unreachable.
@@ -344,6 +373,16 @@ python model/interpolate.py     # cross-validation + model card (~6 min)
 python model/interpolate.py --masks   # bake extrapolation masks for the app
 ```
 
+`data/fetch.py --refresh` moves the 18-month window forward, so it replaces the record the results above rest on. The forecast study keeps its newer months in separate files:
+
+```bash
+python data/fetch_forecast_inputs.py      # needs the 2024 CPCB exports in data/raw/cpcb_2024/
+python scripts/17_forecast.py train       # fit and save the model
+python scripts/17_forecast.py test        # score it once
+```
+
+`reports/forecast.md` is already committed, so `train` and `test` refuse to run over it.
+
 The masks step is what keeps deployment small: it reduces 41 MB of OSM point clouds to a 7.1 KB file, because the mask answers a question whose answer never changes. The deployed app never loads OSM at all.
 
 ## Repository layout
@@ -363,6 +402,14 @@ scripts/07_baseline_swing.py   do low-baseline monitors swing harder?
 scripts/08_timeblock_cv.py     cross-validation holding out whole months
 scripts/09_monitor_table.py    the monitor table in this README
 scripts/10_episodes.py     do the models beat the baseline when air is worst?
+scripts/11_averaging_times.py  does structure appear in longer averages?
+scripts/12_no2_positive_control.py   NO2 as a positive control
+scripts/13_no2_landuse.py  do roads explain NO2 better than PM2.5?
+scripts/14_crop_satellite_mumbai.py  crop the IIT Delhi satellite field
+scripts/15_satellite_vs_monitors.py  satellite against monitors, 2024
+scripts/16_navimumbai_figures.py     Navi Mumbai peak-hour figures
+scripts/17_forecast.py     forecast tomorrow's citywide PM2.5
+data/fetch_forecast_inputs.py  inputs for the forecast study
 model/interpolate.py       IDW / kriging / trees, spatial CV, predict_surface
 reports/preregistration_2026-11.md   what the breeze round promised to do
 reports/preregistration_2026-11b_episodes.md   and the episode round
