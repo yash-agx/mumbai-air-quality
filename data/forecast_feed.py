@@ -11,6 +11,7 @@ import requests
 
 URL = ("https://raw.githubusercontent.com/yash-agx/mumbai-air-quality/"
        "forecast-data/forecast_latest.json")
+SECOND_URL = URL.replace("forecast-data/", "forecast-data/second/")
 TIMEOUT = 6
 # The same ceiling data/clean.py puts on a reading.
 MAX_PM25 = 1000
@@ -51,3 +52,33 @@ def current(payload, now):
         return out
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
+
+
+def choose(first, payload, now):
+    """The forecast to lead with, and the other numbers to mention.
+
+    `payload` is the second model's. It carries the contest result, which names
+    the leader. Anything missing or odd leaves the first model in charge.
+    """
+    second = current(payload, now) if payload else None
+    contest = payload.get("contest") if payload else None
+    if not (second and second["ok"] and isinstance(contest, dict)
+            and contest.get("useful") is True):
+        return first
+    lead = contest.get("lead")
+    try:
+        test = {"days": int(contest["days"]), "mae": float(contest["mae"]),
+                "gain": float(contest["gain"])}
+    except (KeyError, TypeError, ValueError):
+        return first
+    if not (first and first["ok"] and first["day"] == second["day"]):
+        # The second model can only stand in if it leads on its own merit.
+        newer = first and first["ok"] and first["day"] > second["day"]
+        return second | {"lead": "second", "test": test} if (
+            lead == "second" and not newer) else first
+    both = {k: (first[k] + second[k]) / 2 for k in ("value", "low", "high")}
+    numbers = {"first": first["value"], "second": second["value"],
+               "average": both["value"]}
+    chosen = {"second": second, "average": first | both}.get(lead, first)
+    return chosen | {"lead": lead if lead in numbers else "first",
+                     "test": test, "contest": numbers}

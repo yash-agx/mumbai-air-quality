@@ -384,10 +384,21 @@ def _forecast(version):
     return forecast_feed().fetch()
 
 
+@st.cache_data(ttl=FORECAST_TTL, show_spinner=False)
+def _second_forecast(version):
+    feed = forecast_feed()
+    return feed.fetch(feed.SECOND_URL)
+
+
+def second_forecast():
+    return _second_forecast(FORECAST_VERSION)
+
+
 def forecast():
     # Cached as published; whether it is still current depends on the clock.
-    return forecast_feed().current(_forecast(FORECAST_VERSION),
-                                   pd.Timestamp.now(tz="UTC"))
+    feed, now = forecast_feed(), pd.Timestamp.now(tz="UTC")
+    return feed.choose(feed.current(_forecast(FORECAST_VERSION), now),
+                       second_forecast(), now)
 
 
 def _unpack(s):
@@ -847,8 +858,14 @@ if from_feed and snap.get("attribution"):
 # ---------------------------------------------------------------- forecast
 # Version B of scripts/17_forecast.py, issued daily by scripts/19. A citywide
 # daily mean, which is the window CPCB's AQI is defined on.
+LEAD_NAMES = {"first": "first model", "second": "second model",
+              "average": "average of the two"}
 outlook = None if history else forecast()
 if outlook and outlook["ok"]:
+    # The first model keeps its own published test.
+    contested = outlook.get("lead", "first") != "first"
+    o_test = outlook["test"] if contested else {"days": 72, "mae": 7.5, "gain": 0.198}
+    o_report = "contest_backtest" if contested else "forecast"
     # From the rounded number, so the category always matches what is printed.
     o_aqi, o_cat = aqi_from_pm25(round(outlook["value"]))
     with st.container(border=True):
@@ -860,11 +877,21 @@ if outlook and outlook["ok"]:
         st.caption(
             f"One number for the whole city, not for your area. Made from "
             f"monitor readings up to {outlook['readings_to']:%d %b} and the "
-            f"weather forecast. In a test on 72 days it was off by 7.5 ug/m3 on "
-            f"average, 20% better than assuming nothing changes. Weather data "
+            f"weather forecast. In a test on {o_test['days']} days it was off by "
+            f"{o_test['mae']:.1f} ug/m3 on average, {100 * o_test['gain']:.0f}% "
+            f"better than assuming nothing changes. Weather data "
             f"by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0). "
             f"[How it was tested](https://github.com/yash-agx/mumbai-air-quality"
-            f"/blob/main/reports/forecast.md)")
+            f"/blob/main/reports/{o_report}.md)")
+        if outlook.get("contest"):
+            n = outlook["contest"]
+            st.caption(
+                f"**Two-model contest.** First model {n['first']:.0f}, second model "
+                f"{n['second']:.0f}, average of the two {n['average']:.0f} ug/m3. "
+                f"The number at the top is from the {LEAD_NAMES[outlook['lead']]}. "
+                f"Real readings up to 31 March 2027 decide the final result. "
+                f"[The rules](https://github.com/yash-agx/mumbai-air-quality"
+                f"/blob/main/reports/preregistration_contest.md)")
 elif outlook:
     st.caption(f"No citywide forecast for {outlook['day']:%a %d %b}: "
                f"{outlook['reason']}.")

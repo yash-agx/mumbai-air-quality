@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PUBLISHED = ROOT / "data" / "interim" / "published"
 LOG = ROOT / "data" / "interim" / "publish_forecast.log"
+LOCK = ROOT / "second_model" / "locked.json"
 BRANCH = "forecast-data"
 FILES = ("forecast_latest.json", "forecast_log.csv")
 # Under pythonw each child would otherwise flash a console window.
@@ -65,20 +66,33 @@ def prepare(root=ROOT, folder=PUBLISHED):
     return folder
 
 
-def make_forecast(folder):
+def make_forecast(folder, script="19_daily_forecast.py", *args):
     python = Path(sys.executable)
     if python.name.lower() == "pythonw.exe":
         python = python.with_name("python.exe")
-    print(run([python, ROOT / "scripts" / "19_daily_forecast.py", "--out", folder],
-              ROOT).stdout)
+    print(run([python, ROOT / "scripts" / script, *args, "--out", folder], ROOT).stdout)
 
 
 def publish(folder):
     git("add", *FILES, cwd=folder)
+    if (folder / "second").exists():
+        git("add", "second", cwd=folder)
     if git("diff", "--cached", "--quiet", cwd=folder, ok=(0, 1)).returncode:
         git("commit", "-m", f"Forecast issued {datetime.now():%Y-%m-%d %H:%M}",
             cwd=folder)
     git("push", "origin", BRANCH, cwd=folder)
+
+
+def second_model(folder):
+    """The contest's other forecast. The app's own forecast is already out, so
+    a failure here is written down and nothing else."""
+    if not LOCK.exists():
+        return
+    try:
+        make_forecast(folder, "23_contest.py", "daily")
+        publish(folder)
+    except RuntimeError as e:
+        print(f"Second model: {e}")
 
 
 def main():
@@ -93,6 +107,7 @@ def main():
     except RuntimeError as e:
         print(e)
         sys.exit(1)
+    second_model(folder)
     print("Published.")
 
 
