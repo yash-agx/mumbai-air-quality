@@ -154,3 +154,32 @@ def test_station_names_survive_the_round_trip(inputs_mod, clean_mod):
                             "site": ["Kurla, Mumbai"], "agency": ["MPCB"]})
     name = inputs_mod.station_table(shipped)["station_name"].iloc[0]
     assert clean_mod.split_name(name) == ("Kurla, Mumbai", "MPCB")
+
+
+@pytest.fixture(scope="module")
+def checks(script_module):
+    return script_module("18_forecast_checks.py", "forecast_checks")
+
+
+def test_calendar_blocks_match_when_no_day_is_missing(fc, checks):
+    days = pd.date_range("2026-09-01", periods=70)
+    d = pd.Series(np.random.default_rng(0).normal(-1, 2, 70), index=days)
+    assert np.allclose(checks.calendar_bootstrap(d, days[0], days[-1], 7),
+                       fc.block_bootstrap(d))
+
+
+def test_calendar_blocks_keep_gaps(checks):
+    days = pd.date_range("2026-09-01", periods=70)
+    d = pd.Series(-1.0, index=days.delete(range(20, 30)))
+    assert np.allclose(checks.calendar_bootstrap(d, days[0], days[-1], 7), -1.0)
+
+
+def test_purging_drops_targets_unknown_at_issue_time(fc, checks, monkeypatch):
+    t = fc.build_table(*make_world(200), 0)
+    seen, real = [], fc.fit_ridge
+    monkeypatch.setattr(fc, "fit_ridge",
+                        lambda tab, *a: seen.append(tab.index.max()) or real(tab, *a))
+    checks.purged_alpha(fc, t, fc.FEATURES["model"], 4)
+    firsts = [t.index[te][0] for _, te in fc.folds(len(t))]
+    assert all(last < first - pd.Timedelta(days=4)
+               for last, first in zip(seen, firsts))

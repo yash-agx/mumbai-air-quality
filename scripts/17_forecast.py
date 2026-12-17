@@ -3,7 +3,7 @@
     python scripts/17_forecast.py train    choose the penalty, fit, save
     python scripts/17_forecast.py test     score the saved model, once
 
-`train` never opens the test months. `test` refuses to run without a saved
+`train` never opens the test months' PM2.5. `test` refuses to run without a saved
 model, and refuses to run twice unless --rerun gives a reason, which is
 written into the report.
 """
