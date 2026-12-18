@@ -4,5 +4,5 @@
  "readings_to": "2026-12-15T12:00:00+00:00",
  "status": "unavailable",
  "reason": "the whole monitor network was silent for 11 of the 48 hours it needs",
- "issued_at": "2026-12-18T13:47:06+00:00"
+ "issued_at": "2026-12-18T16:17:04+00:00"
 }
