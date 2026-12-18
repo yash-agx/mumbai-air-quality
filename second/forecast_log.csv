@@ -1,0 +1,2 @@
+target_day,issued_at,status,value,low,high,latest,readings_to,monitors
+2026-12-19,2026-12-18T13:52:41+00:00,ok,55.5,42.7,72.2,,2026-12-15T12:00:00+00:00,

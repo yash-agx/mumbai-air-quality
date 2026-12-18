@@ -1,0 +1,16 @@
+{
+ "target_day": "2026-12-19",
+ "readings_to": "2026-12-15T12:00:00+00:00",
+ "issued_at": "2026-12-18T13:52:41+00:00",
+ "contest": {
+  "useful": false,
+  "lead": "first",
+  "days": 72,
+  "mae": 7.54,
+  "gain": 0.198
+ },
+ "status": "ok",
+ "value": 55.5,
+ "low": 42.7,
+ "high": 72.2
+}
