@@ -871,13 +871,14 @@ if outlook and outlook["ok"]:
         st.markdown(f"**{outlook['label']}, {outlook['day']:%a %d %b}: "
                     f"{o_cat} air, AQI around {o_aqi}**")
         st.caption(
-            f"City average, so your area may differ. {o_range} "
+            f"City average, so your area may differ. {o_range} Updated every evening, "
+            f"usually by 7:30 PM. "
             f"[How this works](https://github.com/yash-agx/mumbai-air-quality"
             f"#10-can-tomorrows-citywide-pm25-be-forecast-yes-better-than-assuming-no-change). "
             f"Weather data by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).")
 elif outlook:
     st.caption(f"No forecast for {outlook['day']:%a %d %b}: the monitors have not "
-               f"sent enough data.")
+               f"sent enough data. The forecast is updated every evening, usually by 7:30 PM.")
 
 # ---------------------------------------------------------------- explainer
 _when = (f"24-hour average to {ts.tz_convert(TZ):%H:%M}" if rolling_24h
