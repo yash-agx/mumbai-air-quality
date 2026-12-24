@@ -1,11 +1,11 @@
 {
- "target_day": "2026-12-24",
- "monitors": 31,
- "readings_to": "2026-12-20T12:00:00+00:00",
+ "target_day": "2026-12-25",
+ "monitors": 30,
+ "readings_to": "2026-12-21T12:00:00+00:00",
  "status": "ok",
- "value": 54.6,
- "low": 36.0,
- "high": 77.5,
- "latest": 62.3,
- "issued_at": "2026-12-23T13:47:08+00:00"
+ "value": 53.4,
+ "low": 35.2,
+ "high": 75.7,
+ "latest": 60.3,
+ "issued_at": "2026-12-24T13:47:11+00:00"
 }
