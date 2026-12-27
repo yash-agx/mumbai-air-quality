@@ -1,11 +1,8 @@
 {
- "target_day": "2026-12-27",
- "monitors": 36,
- "readings_to": "2026-12-23T12:00:00+00:00",
- "status": "ok",
- "value": 58.9,
- "low": 38.8,
- "high": 83.5,
- "latest": 72.3,
- "issued_at": "2026-12-26T19:07:50+00:00"
+ "target_day": "2026-12-28",
+ "monitors": 0,
+ "readings_to": "2026-12-24T12:00:00+00:00",
+ "status": "unavailable",
+ "reason": "the whole monitor network was silent for 25 of the 48 hours it needs",
+ "issued_at": "2026-12-27T13:47:06+00:00"
 }
