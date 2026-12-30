@@ -1,8 +1,8 @@
 {
- "target_day": "2026-12-28",
+ "target_day": "2026-12-31",
  "monitors": 0,
- "readings_to": "2026-12-24T12:00:00+00:00",
+ "readings_to": "2026-12-27T12:00:00+00:00",
  "status": "unavailable",
- "reason": "the whole monitor network was silent for 25 of the 48 hours it needs",
- "issued_at": "2026-12-27T16:44:06+00:00"
+ "reason": "the whole monitor network was silent for 34 of the 48 hours it needs",
+ "issued_at": "2026-12-30T16:17:06+00:00"
 }
