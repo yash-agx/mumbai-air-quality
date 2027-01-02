@@ -1,7 +1,7 @@
 {
- "target_day": "2027-01-01",
- "readings_to": "2026-12-28T12:00:00+00:00",
- "issued_at": "2026-12-31T14:02:42+00:00",
+ "target_day": "2027-01-02",
+ "readings_to": "2026-12-29T12:00:00+00:00",
+ "issued_at": "2027-01-02T10:35:36+00:00",
  "contest": {
   "useful": false,
   "lead": "first",
@@ -10,7 +10,7 @@
   "gain": 0.198
  },
  "status": "ok",
- "value": 58.9,
- "low": 45.3,
- "high": 76.5
+ "value": 59.5,
+ "low": 45.8,
+ "high": 77.3
 }
